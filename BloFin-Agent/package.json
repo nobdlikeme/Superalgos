@@ -1,0 +1,22 @@
+{
+  "name": "blofin-perps-agent",
+  "version": "1.0.0",
+  "description": "Autonomous BloFin perpetuals trading agent with EMA/RSI/ATR momentum strategy",
+  "main": "agent.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node agent.js",
+    "paper": "node agent.js --paper",
+    "backtest": "node agent.js --backtest"
+  },
+  "dependencies": {
+    "ccxt": "^4.3.0",
+    "dotenv": "^16.4.5",
+    "winston": "^3.13.0",
+    "winston-daily-rotate-file": "^5.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "license": "Apache-2.0"
+}
