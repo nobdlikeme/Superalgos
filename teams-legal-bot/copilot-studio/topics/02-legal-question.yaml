@@ -1,0 +1,108 @@
+kind: AdaptiveDialog
+modelDescription: >
+  Handles any legal or IT question. Searches the SharePoint knowledge base using
+  Generative Answers and returns a relevant article or video link. If confidence
+  is low, redirects to ticket creation.
+schema: https://raw.githubusercontent.com/microsoft/botframework-sdk/master/schemas/component/botframework.schema
+
+triggers:
+  - kind: OnIntent
+    id: trigger_legal_question
+    intent: LegalQuestion
+    # NOTE: With Generative AI enabled in Copilot Studio, this topic does NOT
+    # need exhaustive triggerQueries. Enable "Generative mode" on the bot so
+    # all unmatched inputs route here automatically via the SharePoint KB.
+    triggerQueries:
+      - what is the policy for
+      - how do I
+      - can I
+      - am I allowed to
+      - what are the rules for
+      - is it legal to
+      - do I need approval for
+      - what documentation do I need
+      - how long does it take to
+      - who do I contact for
+      - what is the process for
+      - I have a question about
+      - explain
+      - tell me about
+    actions:
+      # Store the user's original question for use in ticket creation later
+      - kind: SetVariable
+        id: store_question
+        variable: Topic.OriginalQuestion
+        value: =Activity.Text
+
+      # Use Copilot Studio's built-in Generative Answers node pointing at SharePoint
+      # In the UI: Insert > Generative answers > select your SharePoint site as the source
+      - kind: Question
+        id: generative_answer_node
+        # CONFIGURE IN UI: This is the Generative Answers node.
+        # Set the data source to your SharePoint site URL.
+        # Set confidence threshold to "Medium" or higher.
+        variable: Topic.GenerativeAnswer
+        prompt: =Topic.OriginalQuestion
+
+      # Check if the generative answer returned a result
+      - kind: ConditionGroup
+        id: check_answer_quality
+        conditions:
+          - id: answer_found
+            condition: =IsBlank(Topic.GenerativeAnswer) = false
+            actions:
+              - kind: SendActivity
+                id: send_answer
+                activity:
+                  type: message
+                  text: =Topic.GenerativeAnswer
+
+              # Ask if the answer helped
+              - kind: Question
+                id: ask_helpful
+                variable: Topic.WasHelpful
+                prompt: "Did that answer your question?"
+                choices:
+                  - id: yes
+                    displayName: "Yes, thanks!"
+                    value: yes
+                  - id: no
+                    displayName: "No, I need more help"
+                    value: no
+                  - id: ticket
+                    displayName: "Create a ticket instead"
+                    value: ticket
+
+              - kind: ConditionGroup
+                id: check_helpful_response
+                conditions:
+                  - id: was_helpful
+                    condition: =Topic.WasHelpful = "yes"
+                    actions:
+                      - kind: SendActivity
+                        id: send_thanks
+                        activity:
+                          type: message
+                          text: "Great! Let me know if you have any other questions."
+
+                  - id: not_helpful
+                    condition: =Topic.WasHelpful = "no" || Topic.WasHelpful = "ticket"
+                    actions:
+                      - kind: BeginDialog
+                        id: escalate_to_ticket
+                        dialog: CreateTicket
+
+        elseActions:
+          # No answer found — go straight to ticket creation
+          - kind: SendActivity
+            id: no_answer_message
+            activity:
+              type: message
+              text: >
+                I wasn't able to find a specific answer to that in the knowledge base.
+
+                I can create a support ticket for you so the IT/Legal team can follow up directly.
+
+          - kind: BeginDialog
+            id: escalate_no_answer
+            dialog: CreateTicket

@@ -1,0 +1,65 @@
+kind: AdaptiveDialog
+modelDescription: >
+  System fallback topic. Fires when no other topic matches and generative answers
+  also returns nothing. Offers the user the option to create a ticket.
+schema: https://raw.githubusercontent.com/microsoft/botframework-sdk/master/schemas/component/botframework.schema
+
+triggers:
+  # This is the built-in "Fallback" system topic — rename it in the UI
+  - kind: OnUnknownIntent
+    id: trigger_fallback
+    actions:
+      - kind: SetVariable
+        id: store_fallback_question
+        variable: Global.OriginalQuestion
+        value: =Activity.Text
+
+      - kind: SendActivity
+        id: send_fallback_message
+        activity:
+          type: message
+          text: >
+            I'm not sure I understand that completely. Here are your options:
+
+      - kind: Question
+        id: ask_fallback_choice
+        variable: Topic.FallbackChoice
+        prompt: "What would you like to do?"
+        choices:
+          - id: rephrase
+            displayName: "Let me try rephrasing my question"
+            value: rephrase
+          - id: create_ticket
+            displayName: "Create a support ticket"
+            value: ticket
+          - id: end
+            displayName: "That's all for now"
+            value: end
+
+      - kind: ConditionGroup
+        id: handle_fallback_choice
+        conditions:
+          - id: wants_rephrase
+            condition: =Topic.FallbackChoice = "rephrase"
+            actions:
+              - kind: SendActivity
+                id: send_rephrase_prompt
+                activity:
+                  type: message
+                  text: "Go ahead — ask your question in a different way and I'll try again."
+
+          - id: wants_ticket
+            condition: =Topic.FallbackChoice = "ticket"
+            actions:
+              - kind: BeginDialog
+                id: go_to_ticket
+                dialog: CreateTicket
+
+          - id: wants_end
+            condition: =Topic.FallbackChoice = "end"
+            actions:
+              - kind: SendActivity
+                id: send_goodbye
+                activity:
+                  type: message
+                  text: "No problem! Come back anytime you have a question."

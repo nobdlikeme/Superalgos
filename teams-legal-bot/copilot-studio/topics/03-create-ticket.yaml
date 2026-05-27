@@ -1,0 +1,135 @@
+kind: AdaptiveDialog
+modelDescription: >
+  Escalation topic. Confirms the user's question, collects any extra detail,
+  calls the Power Automate flow to create a Freshservice ticket, and returns
+  the ticket number to the user.
+schema: https://raw.githubusercontent.com/microsoft/botframework-sdk/master/schemas/component/botframework.schema
+
+triggers:
+  - kind: OnIntent
+    id: trigger_create_ticket
+    intent: CreateTicket
+    triggerQueries:
+      - create a ticket
+      - open a ticket
+      - submit a ticket
+      - I need a ticket
+      - log a request
+      - escalate this
+      - contact IT
+      - contact legal
+      - speak to someone
+      - I need human help
+    actions:
+      # Re-use the stored question if we arrived from LegalQuestion topic
+      - kind: ConditionGroup
+        id: check_existing_question
+        conditions:
+          - id: has_question
+            condition: =IsBlank(Global.OriginalQuestion) = false
+            actions:
+              - kind: SetVariable
+                id: use_stored_question
+                variable: Topic.TicketSubject
+                value: =Global.OriginalQuestion
+
+              - kind: SendActivity
+                id: confirm_subject
+                activity:
+                  type: message
+                  text: >
+                    I'll use your question as the ticket subject:
+                    **"${Topic.TicketSubject}"**
+
+        elseActions:
+          # No prior question — ask for it
+          - kind: Question
+            id: ask_subject
+            variable: Topic.TicketSubject
+            prompt: "What is your question or issue? Please describe it briefly."
+
+      # Ask for any additional detail
+      - kind: Question
+        id: ask_description
+        variable: Topic.TicketDescription
+        prompt: >
+          Any additional details you'd like to include?
+          (You can just say "none" to skip this.)
+
+      - kind: ConditionGroup
+        id: clean_description
+        conditions:
+          - id: skip_description
+            condition: =Lower(Topic.TicketDescription) = "none" || Lower(Topic.TicketDescription) = "no" || Lower(Topic.TicketDescription) = "skip"
+            actions:
+              - kind: SetVariable
+                id: set_empty_description
+                variable: Topic.TicketDescription
+                value: "(No additional details provided)"
+
+      # Confirm before creating
+      - kind: Question
+        id: confirm_ticket
+        variable: Topic.ConfirmCreate
+        prompt: >
+          Ready to create your ticket with the following details?
+
+          **Subject:** ${Topic.TicketSubject}
+          **Details:** ${Topic.TicketDescription}
+          **Requester:** ${System.User.DisplayName} (${System.User.Email})
+        choices:
+          - id: confirm_yes
+            displayName: "Yes, create ticket"
+            value: yes
+          - id: confirm_no
+            displayName: "No, cancel"
+            value: no
+
+      - kind: ConditionGroup
+        id: handle_confirm
+        conditions:
+          - id: user_confirmed
+            condition: =Topic.ConfirmCreate = "yes"
+            actions:
+              # Call the Power Automate flow
+              # CONFIGURE IN UI: Add an "Call an action" node pointing to
+              # the "Create Freshservice Ticket" Power Automate flow.
+              - kind: InvokeFlowAction
+                id: call_freshservice_flow
+                flowId: create-freshservice-ticket
+                # Map inputs to flow parameters
+                inputs:
+                  subject: =Topic.TicketSubject
+                  description: =Topic.TicketDescription
+                  requesterEmail: =System.User.Email
+                  requesterName: =System.User.DisplayName
+                # Map flow outputs back to variables
+                outputs:
+                  ticketId: =Topic.CreatedTicketId
+                  ticketNumber: =Topic.CreatedTicketNumber
+
+              - kind: SendActivity
+                id: send_ticket_confirmation
+                activity:
+                  type: message
+                  text: >
+                    Your ticket has been created successfully!
+
+                    **Ticket #${Topic.CreatedTicketNumber}**
+
+                    The IT/Legal team will follow up with you via email at
+                    ${System.User.Email}. You can also track your ticket directly
+                    in Freshservice.
+
+                    Is there anything else I can help with?
+
+          - id: user_cancelled
+            condition: =Topic.ConfirmCreate = "no"
+            actions:
+              - kind: SendActivity
+                id: send_cancel_message
+                activity:
+                  type: message
+                  text: >
+                    No problem — ticket cancelled. Let me know if you'd like
+                    to try rephrasing your question or if there's anything else I can help with.
