@@ -60,3 +60,6 @@ knexfile.js
 
 # installer files
 unins000.dat
+
+# Cloudflare Wrangler local state (site/)
+.wrangler/

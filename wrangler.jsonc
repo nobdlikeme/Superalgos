@@ -1,0 +1,19 @@
+{
+  // Cloudflare Workers static-assets config for the Lumora landing page.
+  //
+  // Only ./site is uploaded — the rest of the repository is never published.
+  // Deploy:  npx wrangler deploy          (needs CLOUDFLARE_API_TOKEN)
+  // Preview: npx wrangler dev
+  "name": "lumora-studio",
+  "compatibility_date": "2026-08-26",
+  "assets": {
+    // Everything served by the Worker lives here (index.html + _headers).
+    "directory": "./site",
+    // One-page site: unknown paths fall back to index.html instead of a 404,
+    // so deep links and stray trailing segments still land on the page.
+    "not_found_handling": "single-page-application"
+  },
+  "observability": {
+    "enabled": true
+  }
+}
