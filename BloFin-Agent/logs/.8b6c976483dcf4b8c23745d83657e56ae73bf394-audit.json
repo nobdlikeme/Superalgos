@@ -1,0 +1,15 @@
+{
+    "keep": {
+        "days": true,
+        "amount": 14
+    },
+    "auditLog": "/home/user/Superalgos/BloFin-Agent/logs/.8b6c976483dcf4b8c23745d83657e56ae73bf394-audit.json",
+    "files": [
+        {
+            "date": 1779481395050,
+            "name": "/home/user/Superalgos/BloFin-Agent/logs/blofin-agent-2026-05-22.log",
+            "hash": "e938502f922f2d636c4a4d1f160e3091510b4d9084a740c375f7c4ca0e8cc093"
+        }
+    ],
+    "hashType": "sha256"
+}
