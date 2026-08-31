@@ -1,0 +1,196 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "Creates a Freshservice ticket from Teams Legal Bot. Called by Copilot Studio when the knowledge base cannot answer a user's question.",
+    "flowDisplayName": "Create Freshservice Ticket - Teams Legal Bot"
+  },
+  "parameters": {
+    "$connections": {
+      "defaultValue": {},
+      "type": "Object"
+    }
+  },
+  "triggers": {
+    "PowerApps_or_CopilotStudio": {
+      "type": "Request",
+      "kind": "PowerApp",
+      "description": "Triggered by Copilot Studio when ticket creation is requested",
+      "inputs": {
+        "schema": {
+          "type": "object",
+          "required": ["subject", "description", "requesterEmail", "requesterName"],
+          "properties": {
+            "subject": {
+              "type": "string",
+              "description": "Short summary of the issue — pre-populated from the user's original question"
+            },
+            "description": {
+              "type": "string",
+              "description": "Full detail provided by the user"
+            },
+            "requesterEmail": {
+              "type": "string",
+              "description": "Teams user email, pulled automatically from System.User.Email"
+            },
+            "requesterName": {
+              "type": "string",
+              "description": "Teams display name, pulled from System.User.DisplayName"
+            }
+          }
+        }
+      }
+    }
+  },
+  "actions": {
+    "Initialize_TicketBody": {
+      "runAfter": {},
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "TicketBody",
+            "type": "object",
+            "value": {
+              "subject": "@{triggerBody()?['subject']}",
+              "description": "<b>Submitted via Teams Legal Assistant Bot</b><br/><br/>@{triggerBody()?['description']}",
+              "email": "@{triggerBody()?['requesterEmail']}",
+              "name": "@{triggerBody()?['requesterName']}",
+              "priority": 2,
+              "status": 2,
+              "type": "Incident",
+              "source": 8,
+              "tags": ["teams-bot", "legal"]
+            }
+          }
+        ]
+      }
+    },
+    "HTTP_Create_Freshservice_Ticket": {
+      "runAfter": {
+        "Initialize_TicketBody": ["Succeeded"]
+      },
+      "type": "Http",
+      "description": "POST to Freshservice REST API v2 to create the ticket",
+      "inputs": {
+        "method": "POST",
+        "uri": "https://@{parameters('FreshserviceDomain')}.freshservice.com/api/v2/tickets",
+        "headers": {
+          "Content-Type": "application/json",
+          "Authorization": "Basic @{base64(concat(parameters('FreshserviceApiKey'), ':X'))}"
+        },
+        "body": "@variables('TicketBody')"
+      },
+      "runtimeConfiguration": {
+        "contentTransfer": {
+          "transferMode": "Chunked"
+        }
+      }
+    },
+    "Parse_Ticket_Response": {
+      "runAfter": {
+        "HTTP_Create_Freshservice_Ticket": ["Succeeded"]
+      },
+      "type": "ParseJson",
+      "description": "Extract ticket ID and display number from Freshservice response",
+      "inputs": {
+        "content": "@body('HTTP_Create_Freshservice_Ticket')",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ticket": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "description": "Internal Freshservice ticket ID"
+                },
+                "display_id": {
+                  "type": "integer",
+                  "description": "The human-readable ticket number shown in Freshservice UI"
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "integer"
+                },
+                "created_at": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Condition_TicketCreated_Successfully": {
+      "runAfter": {
+        "Parse_Ticket_Response": ["Succeeded"]
+      },
+      "type": "If",
+      "expression": {
+        "and": [
+          {
+            "not": {
+              "equals": [
+                "@body('Parse_Ticket_Response')?['ticket']?['id']",
+                null
+              ]
+            }
+          }
+        ]
+      },
+      "actions": {
+        "Respond_Success": {
+          "runAfter": {},
+          "type": "Response",
+          "description": "Return ticket details back to Copilot Studio",
+          "inputs": {
+            "statusCode": 200,
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "success": true,
+              "ticketId": "@{body('Parse_Ticket_Response')?['ticket']?['id']}",
+              "ticketNumber": "@{body('Parse_Ticket_Response')?['ticket']?['display_id']}",
+              "message": "Ticket created successfully"
+            },
+            "schema": {
+              "type": "object",
+              "properties": {
+                "success": { "type": "boolean" },
+                "ticketId": { "type": "integer" },
+                "ticketNumber": { "type": "integer" },
+                "message": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "actions": {
+          "Respond_Failure": {
+            "runAfter": {},
+            "type": "Response",
+            "description": "Return failure so Copilot Studio can show the user an error",
+            "inputs": {
+              "statusCode": 200,
+              "headers": {
+                "Content-Type": "application/json"
+              },
+              "body": {
+                "success": false,
+                "ticketId": null,
+                "ticketNumber": null,
+                "message": "Ticket creation failed. Please contact IT directly."
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "outputs": {}
+}

@@ -1,0 +1,49 @@
+kind: AdaptiveDialog
+modelDescription: Greets the user when they first open the bot or say hello
+schema: https://raw.githubusercontent.com/microsoft/botframework-sdk/master/schemas/component/botframework.schema
+
+triggers:
+  - kind: OnConversationStart
+    id: trigger_conversation_start
+    actions:
+      - kind: SetVariable
+        id: set_user_name
+        variable: Global.UserDisplayName
+        value: =System.User.DisplayName
+
+      - kind: SendActivity
+        id: send_welcome
+        activity:
+          type: message
+          text: >
+            Hi **${Global.UserDisplayName}**! I'm the IT Legal Assistant.
+
+            I can help you with questions about IT policies, legal procedures,
+            and general guidance — pulling answers directly from the knowledge base.
+
+            If I can't find an answer, I'll create a support ticket for you automatically.
+
+            What can I help you with today?
+
+  - kind: OnIntent
+    id: trigger_greeting
+    intent: Greeting
+    triggerQueries:
+      - hi
+      - hello
+      - hey
+      - good morning
+      - good afternoon
+      - help
+      - what can you do
+      - start over
+    actions:
+      - kind: SendActivity
+        id: send_greeting_response
+        activity:
+          type: message
+          text: >
+            Hi there! I'm the IT Legal Assistant. Ask me any question about
+            IT policies or legal procedures and I'll search the knowledge base for you.
+
+            If I can't find an answer, I'll open a support ticket on your behalf.
